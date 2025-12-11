@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard UAS - ELDA SULTON</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* --- CSS MODERN LIGHT THEME --- */
+        :root {
+            --bg-color: #f4f7fe;
+            --card-bg: #ffffff;
+            --text-primary: #2b3674;
+            --text-secondary: #a3aed0;
+            --accent-blue: #4318ff;
+            --accent-green: #05cd99;
+            --accent-orange: #ffad0e;
+            --accent-red: #e31a1a;
+            --shadow: 0px 18px 40px rgba(112, 144, 176, 0.12);
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* --- HEADER STYLE --- */
+        header {
+            width: 100%;
+            max-width: 1100px;
+            background: var(--card-bg);
+            padding: 20px 30px;
+            border-radius: 20px;
+            box-shadow: var(--shadow);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            box-sizing: border-box;
+        }
+
+        .header-text h1 {
+            margin: 0;
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+        
+        .header-text p {
+            margin: 5px 0 0 0;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        /* Status Badge */
+        .status-badge {
+            padding: 8px 16px;
+            border-radius: 30px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background-color: #f0f0f0;
+            color: #777;
+            transition: all 0.3s ease;
+        }
+        
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #ccc;
+        }
+
+        /* --- GRID CARDS --- */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 25px;
+            width: 100%;
+            max-width: 1100px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            transition: transform 0.2s;
+            position: relative;
+            overflow: hidden;
+            border-left: 5px solid transparent;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        /* Icon Container */
+        .card-icon {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            background: #f4f7fe;
+            color: var(--accent-blue);
+        }
+
+        .card h3 {
+            margin: 0;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+            text-transform: uppercase;
+        }
+
+        .value-display {
+            font-size: 2.2rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin: 10px 0 5px 0;
+        }
+
+        .unit {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        /* Warna Aksen Spesifik per Kartu */
+        .card.volt { border-left-color: var(--accent-blue); }
+        .card.amp { border-left-color: var(--accent-orange); }
+        .card.watt { border-left-color: var(--accent-red); }
+        .card.kwh { border-left-color: var(--accent-green); }
+
+        /* --- CHART SECTION --- */
+        .chart-wrapper {
+            width: 100%;
+            max-width: 1100px;
+            background: var(--card-bg);
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: var(--shadow);
+            box-sizing: border-box;
+        }
+
+        .chart-header {
+            margin-bottom: 20px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        /* Mobile Adjustments */
+        @media (max-width: 600px) {
+            header { flex-direction: column; gap: 15px; text-align: center; }
+            .grid-container { grid-template-columns: 1fr 1fr; }
+            .value-display { font-size: 1.8rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="header-text">
+            <h1>Monitoring Listrik - ELDA BAGAS</h1>
+            <p>Realtime PZEM-017 Sensor Data</p>
+        </div>
+        <div class="status-badge" id="status-badge">
+            <div class="status-dot" id="dot"></div>
+            <span id="status-text">Connecting...</span>
+        </div>
+    </header>
+
+    <div class="grid-container">
+        <div class="card volt">
+            <div class="card-icon" style="color: #4318ff; background: #eff4fb;">⚡</div>
+            <h3>Tegangan</h3>
+            <div class="value-display" id="val-voltage">000.0</div>
+            <div class="unit">Volt (V)</div>
+        </div>
+        
+        <div class="card amp">
+            <div class="card-icon" style="color: #ffad0e; background: #fff7e6;">〰️</div>
+            <h3>Arus Listrik</h3>
+            <div class="value-display" id="val-current">0.000</div>
+            <div class="unit">Ampere (A)</div>
+        </div>
+
+        <div class="card watt">
+            <div class="card-icon" style="color: #e31a1a; background: #ffeeee;">💡</div>
+            <h3>Daya Aktif</h3>
+            <div class="value-display" id="val-power">0000</div>
+            <div class="unit">Watt (W)</div>
+        </div>
+
+        <div class="card kwh">
+            <div class="card-icon" style="color: #05cd99; background: #e6fff9;">🔋</div>
+            <h3>Total Energi</h3>
+            <div class="value-display" id="val-energy">0000</div>
+            <div class="unit">Kilowatt Hour (kWh)</div>
+        </div>
+
+        <div class="card">
+            <h3>Frekuensi</h3>
+            <div class="value-display" id="val-frek">00.0</div>
+            <div class="unit">Hertz (Hz)</div>
+        </div>
+
+        <div class="card">
+            <h3>Power Factor</h3>
+            <div class="value-display" id="val-pf">0.00</div>
+            <div class="unit">Cos Phi</div>
+        </div>
+    </div>
+
+    <div class="chart-wrapper">
+        <div class="chart-header">Grafik Konsumsi Daya (Realtime)</div>
+        <canvas id="powerChart"></canvas>
+    </div>
+
+    <script>
+        // --- KONFIGURASI MQTT ---
+        const broker = "broker.emqx.io";
+        const port = 8084; // WSS Port
+        const topic = "iot/pzem/data"; 
+        const clientID = "web_clean_" + Math.random().toString(16).substr(2, 8);
+        const client = new Paho.MQTT.Client(broker, port, clientID);
+
+        // --- KONFIGURASI GRAFIK (CHART.JS) ---
+        const ctx = document.getElementById('powerChart').getContext('2d');
+        
+        // Gradient Biru
+        let gradient = ctx.createLinearGradient(0, 0, 0, 400);
+        gradient.addColorStop(0, 'rgba(67, 24, 255, 0.8)');
+        gradient.addColorStop(1, 'rgba(67, 24, 255, 0.2)');
+
+        // SETTING BARU: HANYA 10 DATA
+        const maxDataPoints = 10; 
+        
+        const powerChart = new Chart(ctx, {
+            type: 'bar', // SETTING BARU: TIPE BATANG (VERTIKAL)
+            data: {
+                labels: [], 
+                datasets: [{
+                    label: 'Daya (Watt)',
+                    data: [], 
+                    backgroundColor: gradient,
+                    borderColor: '#4318ff',
+                    borderWidth: 1,
+                    borderRadius: 5,           // Membuat sudut batang membulat
+                    barPercentage: 0.6,
+                    categoryPercentage: 0.8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: {
+                    duration: 500
+                }, 
+                plugins: {
+                    legend: { display: false } 
+                },
+                scales: {
+                    x: { 
+                        display: true,
+                        grid: { display: false },
+                        ticks: { 
+                            color: '#a3aed0',
+                            font: { size: 10 }
+                        }
+                    },
+                    y: {
+                        beginAtZero: true, // Pastikan grafik mulai dari 0
+                        grid: { borderDash: [5, 5], color: '#e0e0e0' }, 
+                        ticks: { color: '#a3aed0' }
+                    }
+                }
+            }
+        });
+
+        // --- LOGIKA MQTT ---
+
+        function updateStatus(isConnected) {
+            const badge = document.getElementById("status-badge");
+            const dot = document.getElementById("dot");
+            const text = document.getElementById("status-text");
+
+            if (isConnected) {
+                badge.style.backgroundColor = "#e6fff9"; 
+                badge.style.color = "#05cd99"; 
+                dot.style.backgroundColor = "#05cd99";
+                text.innerText = "Connected Online";
+            } else {
+                badge.style.backgroundColor = "#ffeeee"; 
+                badge.style.color = "#e31a1a"; 
+                dot.style.backgroundColor = "#e31a1a";
+                text.innerText = "Disconnected";
+            }
+        }
+
+        client.onConnectionLost = function (responseObject) {
+            updateStatus(false);
+            console.log("Koneksi hilang: " + responseObject.errorMessage);
+            setTimeout(startConnection, 5000);
+        };
+
+        client.onMessageArrived = function (message) {
+            try {
+                const data = JSON.parse(message.payloadString);
+                
+                // Update Angka
+                document.getElementById("val-voltage").innerText = parseFloat(data.tegangan).toFixed(1);
+                document.getElementById("val-current").innerText = parseFloat(data.arus).toFixed(3);
+                document.getElementById("val-power").innerText   = parseFloat(data.daya).toFixed(1);
+                document.getElementById("val-energy").innerText  = parseFloat(data.energi).toFixed(3);
+                document.getElementById("val-frek").innerText    = parseFloat(data.frekuensi).toFixed(1);
+                document.getElementById("val-pf").innerText      = parseFloat(data.pf).toFixed(2);
+
+                // Update Grafik
+                updateChart(data.daya);
+
+            } catch (e) {
+                console.error("Error parsing data:", e);
+            }
+        };
+
+        function updateChart(powerValue) {
+            const now = new Date().toLocaleTimeString('id-ID', { hour12: false });
+            powerChart.data.labels.push(now);
+            powerChart.data.datasets[0].data.push(powerValue);
+
+            if (powerChart.data.labels.length > maxDataPoints) {
+                powerChart.data.labels.shift();
+                powerChart.data.datasets[0].data.shift();
+            }
+            powerChart.update();
+        }
+
+        function startConnection() {
+            client.connect({
+                useSSL: true,
+                timeout: 3,
+                onSuccess: function () {
+                    updateStatus(true);
+                    client.subscribe(topic);
+                },
+                onFailure: function (e) {
+                    updateStatus(false);
+                    console.log("Gagal konek: " + e.errorMessage);
+                    setTimeout(startConnection, 5000);
+                }
+            });
+        }
+
+        startConnection();
+    </script>
+</body>
+</html>
